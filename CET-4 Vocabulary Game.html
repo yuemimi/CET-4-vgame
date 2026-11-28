@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>单词怪物 · CET-4 词汇闯关</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    font-family:'PingFang SC','Microsoft YaHei',system-ui,-apple-system,'Segoe UI',sans-serif;
+    background:radial-gradient(circle at 20% 0%,#241d4d,#0b0918 62%);
+    color:#e9e6ff;height:100vh;overflow:hidden;user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  body::before{
+    content:'';position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.9;
+    background-image:
+      radial-gradient(1.5px 1.5px at 15% 25%,rgba(255,255,255,.75),transparent),
+      radial-gradient(1.5px 1.5px at 72% 12%,rgba(255,255,255,.55),transparent),
+      radial-gradient(1px 1px at 42% 60%,rgba(255,255,255,.65),transparent),
+      radial-gradient(1.5px 1.5px at 88% 52%,rgba(255,255,255,.5),transparent),
+      radial-gradient(1px 1px at 25% 80%,rgba(255,255,255,.6),transparent),
+      radial-gradient(1.5px 1.5px at 60% 88%,rgba(255,255,255,.45),transparent),
+      radial-gradient(1px 1px at 8% 55%,rgba(255,255,255,.5),transparent);
+  }
+
+  .game{position:relative;z-index:2;display:flex;flex-direction:column;height:100%}
+
+  /* ---------- 顶部状态栏 ---------- */
+  .hud{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:14px 16px 4px;width:min(640px,100%);margin:0 auto;
+  }
+  .chip{
+    background:rgba(139,92,246,.15);border:1px solid rgba(167,139,250,.32);
+    border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;
+    white-space:nowrap;backdrop-filter:blur(6px);
+  }
+  .chip b{color:#c4b5fd;font-size:16px}
+  .hearts{display:flex;gap:3px;font-size:20px;filter:drop-shadow(0 0 9px rgba(239,68,68,.75))}
+  .heart{transition:transform .2s}
+  .heart.empty{filter:grayscale(1);opacity:.45}
+
+  /* ---------- 竞技场 ---------- */
+  .arena{
+    flex:1;display:flex;align-items:center;justify-content:center;
+    position:relative;min-height:0;
+  }
+  .arena.shake{animation:shakeX .4s}
+  @keyframes shakeX{
+    0%,100%{transform:translateX(0)}
+    20%{transform:translateX(-10px)}
+    40%{transform:translateX(10px)}
+    60%{transform:translateX(-6px)}
+    80%{transform:translateX(6px)}
+  }
+
+  .monster-wrap{position:relative;animation:bob 2.4s ease-in-out infinite}
+  @keyframes bob{
+    0%,100%{transform:translateY(0) rotate(-1.5deg)}
+    50%{transform:translateY(-14px) rotate(1.5deg)}
+  }
+
+  .monster{
+    position:relative;width:214px;height:200px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+    border-radius:50% 50% 46% 46% / 56% 56% 44% 44%;
+    background:radial-gradient(circle at 32% 26%,#c4b5fd,#7c3aed 52%,#3f1d8f 100%);
+    box-shadow:
+      0 0 60px rgba(139,92,246,.55),
+      inset -14px -18px 34px rgba(0,0,0,.42),
+      inset 12px 12px 26px rgba(255,255,255,.22);
+  }
+  @keyframes spawn{
+    0%{transform:scale(.1) translateY(70px) rotate(-25deg);opacity:0}
+    65%{transform:scale(1.12) translateY(0) rotate(5deg);opacity:1}
+    100%{transform:scale(1) translateY(0) rotate(0)}
+  }
+  @keyframes die{
+    0%{transform:scale(1);filter:brightness(1)}
+    30%{transform:scale(1.3) rotate(9deg);filter:brightness(2.2)}
+    100%{transform:scale(0) rotate(200deg);opacity:0;filter:brightness(3)}
+  }
+
+  .eyes{display:flex;gap:26px}
+  .eye{
+    width:34px;height:34px;background:#fff;border-radius:50%;
+    display:grid;place-items:center;box-shadow:inset 0 -4px 8px rgba(0,0,0,.18);
+  }
+  .pupil{width:15px;height:15px;background:#1e1b4b;border-radius:50%;animation:look 3.2s ease-in-out infinite}
+  @keyframes look{
+    0%,100%{transform:translateX(0)}
+    30%{transform:translateX(-6px)}
+    70%{transform:translateX(6px)}
+  }
+  .word{
+    max-width:180px;text-align:center;font-weight:800;color:#fff;line-height:1.15;
+    letter-spacing:.5px;text-shadow:0 2px 10px rgba(0,0,0,.55);word-break:break-word;
+  }
+
+  .particle{
+    position:absolute;left:50%;top:50%;border-radius:50%;pointer-events:none;
+    animation:burst .8s cubic-bezier(.1,.7,.4,1) forwards;
+  }
+  @keyframes burst{
+    0%{transform:translate(-50%,-50%) scale(1);opacity:1}
+    100%{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(0);opacity:0}
+  }
+
+  /* ---------- 选项区 ---------- */
+  .options{
+    display:grid;grid-template-columns:1fr 1fr;gap:11px;
+    width:min(600px,92%);margin:0 auto;padding-bottom:6px;
+  }
+  .opt{
+    padding:15px 10px;font-size:16.5px;font-weight:700;font-family:inherit;
+    color:#f5f3ff;cursor:pointer;border-radius:14px;line-height:1.25;
+    background:linear-gradient(180deg,#3b2f6b,#241d47);
+    border:1px solid rgba(167,139,250,.35);
+    box-shadow:0 4px 0 rgba(0,0,0,.35);
+    transition:transform .12s,box-shadow .12s,border-color .12s;
+  }
+  .opt:hover:not(:disabled){transform:translateY(-2px);border-color:#a78bfa;box-shadow:0 6px 0 rgba(0,0,0,.35),0 0 22px rgba(139,92,246,.45)}
+  .opt:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+  .opt.correct{
+    background:linear-gradient(180deg,#22c55e,#15803d);border-color:#4ade80;
+    animation:pop .35s;box-shadow:0 0 26px rgba(74,222,128,.7)
+  }
+  .opt.wrong{
+    background:linear-gradient(180deg,#7f1d1d,#450a0a);border-color:#ef4444;
+    animation:shakeX .4s;opacity:.55;cursor:default
+  }
+  @keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+
+  /* ---------- 底部 ---------- */
+  .foot{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    width:min(640px,94%);margin:0 auto;padding:10px 4px 16px;
+    font-size:12.5px;color:#a9a3d0;
+  }
+  .foot b{color:#c4b5fd}
+  .icon-btn{
+    background:rgba(139,92,246,.18);border:1px solid rgba(167,139,250,.3);
+    border-radius:10px;padding:5px 9px;font-size:15px;cursor:pointer;color:#e9e6ff;
+    flex-shrink:0;
+  }
+  .icon-btn:hover{background:rgba(139,92,246,.32)}
+
+  /* ---------- 弹窗 ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+    background:rgba(6,4,18,.85);backdrop-filter:blur(7px);
+    opacity:0;pointer-events:none;transition:opacity .25s;
+  }
+  .overlay.show{opacity:1;pointer-events:auto}
+  .ov-card{
+    width:min(360px,88vw);padding:30px 24px;text-align:center;border-radius:22px;
+    background:linear-gradient(180deg,#2a2255,#171235);
+    border:1px solid rgba(167,139,250,.4);
+    box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 60px rgba(139,92,246,.25);
+    animation:pop .35s;
+  }
+  .ov-emoji{font-size:52px;line-height:1;margin-bottom:8px}
+  .ov-card h2{margin:0 0 12px;font-size:23px;color:#fff}
+  .ov-card p{margin:6px 0;font-size:15px;color:#c9c4ea;line-height:1.6}
+  .ov-card p b{color:#fbbf24;font-size:18px}
+  .ov-card .small{font-size:13px;color:#8c86b8;margin-top:10px}
+  .btn-primary{
+    margin-top:20px;width:100%;padding:15px;border:none;border-radius:14px;
+    font-size:16px;font-weight:800;font-family:inherit;color:#1a1030;cursor:pointer;
+    background:linear-gradient(180deg,#c4b5fd,#8b5cf6);
+    box-shadow:0 6px 0 #4c1d95;transition:.12s;
+  }
+  .btn-primary:active{transform:translateY(4px);box-shadow:0 2px 0 #4c1d95}
+</style>
+</head>
+<body>
+
+<div class="game">
+  <div class="hud">
+    <div class="chip">🌅 第 <b id="dayNum">1</b> 天</div>
+    <div class="hearts" id="hearts"></div>
+    <div class="chip">进度 <b id="progNum">0</b>/10</div>
+  </div>
+
+  <div class="arena" id="arena">
+    <div class="monster-wrap" id="monsterWrap">
+      <div class="monster" id="monster">
+        <div class="eyes">
+          <div class="eye"><div class="pupil"></div></div>
+          <div class="eye"><div class="pupil"></div></div>
+        </div>
+        <div class="word" id="monsterWord">word</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="options" id="options"></div>
+
+  <div class="foot">
+    <span>📚 第 <b id="cycleNum">1</b> 轮 · <b id="poolNum">0</b>/<b id="poolTotal">0</b></span>
+    <span>🏅 最高：第 <b id="bestNum">0</b> 天</span>
+    <button class="icon-btn" id="soundBtn">🔊</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<script>
+/* =========================================================
+   四级词库（英文 : 中文）
+   ========================================================= */
+const BANK = {
+  abandon:'放弃；抛弃', absorb:'吸收', abstract:'抽象的', accurate:'精确的', achieve:'实现；达到',
+  acquire:'获得', adapt:'适应', adequate:'充足的', adjust:'调整', admire:'钦佩',
+  adopt:'采纳；收养', advantage:'优势', affect:'影响', afford:'买得起', agriculture:'农业',
+  alternative:'可替代的', amount:'数量', analyze:'分析', ancient:'古代的', annual:'每年的',
+  anxious:'焦虑的', apparent:'明显的', apply:'申请；应用', appreciate:'欣赏；感激', approach:'接近；方法',
+  appropriate:'适当的', approve:'批准', argue:'争论', arrange:'安排', assume:'假定',
+  attach:'附上', attempt:'尝试', attitude:'态度', attract:'吸引', available:'可获得的',
+  avoid:'避免', aware:'意识到的', balance:'平衡', barrier:'障碍', benefit:'益处',
+  brief:'简短的', broad:'宽阔的', budget:'预算', calculate:'计算', campaign:'运动；战役',
+  capable:'有能力的', capture:'捕获', career:'职业', cautious:'谨慎的', challenge:'挑战',
+  character:'性格；角色', cheerful:'快乐的', circumstance:'情况', citizen:'公民', claim:'声称',
+  classify:'分类', climate:'气候', combine:'结合', comment:'评论', commit:'承诺；犯（错）',
+  communicate:'交流', compare:'比较', compete:'竞争', complain:'抱怨', complex:'复杂的',
+  concentrate:'集中', conclude:'得出结论', conduct:'进行；行为', confident:'自信的', confirm:'确认',
+  conflict:'冲突', confuse:'使困惑', consequence:'后果', consider:'考虑', consist:'由…组成',
+  constant:'不断的', contain:'包含', contribute:'贡献', convenient:'方便的', convince:'说服',
+  cooperate:'合作', courage:'勇气', create:'创造', crisis:'危机', critical:'关键的；批判的',
+  culture:'文化', curious:'好奇的', damage:'损坏', debate:'辩论', decline:'下降；拒绝',
+  defeat:'击败', defend:'保卫', deliver:'递送', demand:'要求', demonstrate:'证明；示范',
+  deny:'否认', depend:'依赖', describe:'描述', deserve:'值得', desire:'渴望',
+  destroy:'摧毁', determine:'决定', develop:'发展', device:'装置', devote:'献身于',
+  digital:'数字的', diligent:'勤奋的', disappoint:'使失望', discover:'发现', distinguish:'区分',
+  distribute:'分发', disturb:'打扰', divide:'分开', domestic:'国内的；家庭的', doubt:'怀疑',
+  dramatic:'戏剧性的', eager:'渴望的', economy:'经济', educate:'教育', efficient:'高效的',
+  elect:'选举', element:'元素', eliminate:'消除', emerge:'出现', emotion:'情感',
+  emphasize:'强调', employ:'雇用', encourage:'鼓励', enemy:'敌人', energy:'能量',
+  enormous:'巨大的', ensure:'确保', entire:'整个的', environment:'环境', equal:'平等的',
+  equipment:'设备', escape:'逃跑', essential:'必要的', establish:'建立', estimate:'估计',
+  evaluate:'评估', eventually:'最终', evidence:'证据', examine:'检查', exceed:'超过',
+  exchange:'交换', exhaust:'使精疲力尽', expand:'扩大', expect:'期望', expense:'费用',
+  experiment:'实验', expert:'专家', explain:'解释', explore:'探索', expose:'暴露',
+  express:'表达', extend:'延长', extreme:'极端的', familiar:'熟悉的', fascinating:'迷人的',
+  fashion:'时尚', favorite:'最喜欢的', feature:'特征', financial:'财政的', flexible:'灵活的',
+  focus:'集中', forbid:'禁止', forecast:'预报', formal:'正式的', former:'先前的',
+  fortune:'财富；运气', frequent:'频繁的', frighten:'使害怕', function:'功能', fundamental:'基本的',
+  furniture:'家具', gather:'聚集', generation:'一代人', generous:'慷慨的', genuine:'真正的',
+  gradual:'逐渐的', grateful:'感激的', guarantee:'保证', guilty:'内疚的', handle:'处理',
+  harmony:'和谐', hesitate:'犹豫', honest:'诚实的', horrible:'可怕的', identify:'识别',
+  ignore:'忽视', illustrate:'说明', imagine:'想象', immediate:'立即的', impress:'使印象深刻',
+  improve:'改善', include:'包括', increase:'增加', independent:'独立的', indicate:'表明',
+  individual:'个人的', industry:'工业', inform:'通知', initial:'最初的', injure:'伤害',
+  innocent:'无辜的', insist:'坚持', inspire:'激励', install:'安装', instant:'立即的',
+  instruct:'指导', intelligent:'聪明的', intend:'打算', intense:'强烈的', interfere:'干涉',
+  interpret:'解释；口译', interrupt:'打断', introduce:'介绍', invent:'发明', invest:'投资',
+  investigate:'调查', involve:'涉及', isolate:'隔离', issue:'问题；发行', journey:'旅程',
+  judge:'判断', justify:'证明…正当', knowledge:'知识', labor:'劳动', lack:'缺乏',
+  launch:'发射；发起', leak:'泄漏', legal:'合法的', leisure:'闲暇', limit:'限制',
+  locate:'定位', luxury:'奢侈', maintain:'维持', major:'主要的', manage:'管理；设法',
+  manufacture:'制造', material:'材料', mature:'成熟的', measure:'测量', mechanical:'机械的',
+  mental:'精神的', mention:'提到', method:'方法', migrate:'迁徙', minimum:'最小值',
+  modest:'谦虚的', modify:'修改', motive:'动机', negative:'消极的', neglect:'疏忽',
+  negotiate:'谈判', nervous:'紧张的', obey:'服从', object:'物体；反对', observe:'观察',
+  obtain:'获得', obvious:'明显的', occasion:'场合', occupy:'占据', occur:'发生',
+  offend:'冒犯', operate:'操作', opinion:'意见', opportunity:'机会', oppose:'反对',
+  optimistic:'乐观的', organize:'组织', original:'原始的', overcome:'克服', participate:'参与',
+  particular:'特定的', passion:'激情', patient:'耐心的；病人', perform:'表演；执行', permanent:'永久的',
+  permit:'允许', persuade:'劝说', physical:'身体的；物理的', policy:'政策', pollute:'污染',
+  popular:'流行的', positive:'积极的', possess:'拥有', potential:'潜在的', practical:'实用的',
+  precise:'精确的', predict:'预测', prefer:'更喜欢', prepare:'准备', preserve:'保存',
+  pressure:'压力', prevent:'阻止', previous:'先前的', principle:'原则', priority:'优先',
+  private:'私人的', produce:'生产', profession:'职业', profit:'利润', progress:'进步',
+  promise:'承诺', promote:'促进', proper:'适当的', propose:'提议', protect:'保护',
+  prove:'证明', provide:'提供', publish:'出版', punish:'惩罚', purchase:'购买',
+  pursue:'追求', qualify:'使合格', quality:'质量', quantity:'数量', quit:'放弃；停止',
+  quote:'引用', raise:'提高；抚养', range:'范围', rapid:'快速的', rare:'稀有的',
+  react:'反应', realize:'意识到', reasonable:'合理的', recall:'回忆', receive:'收到',
+  recognize:'认出', recommend:'推荐', recover:'恢复', reduce:'减少', refer:'提到；参考',
+  reflect:'反映', reform:'改革', refuse:'回绝', regard:'认为', region:'地区',
+  register:'登记', regret:'后悔', regular:'规律的', reject:'驳回', relate:'关联',
+  relax:'放松', release:'释放', reliable:'可靠的', relieve:'减轻', rely:'依靠',
+  remain:'保持；剩下', remark:'评论', remind:'提醒', remove:'移除', repair:'修理',
+  replace:'取代', represent:'代表', require:'需要', rescue:'营救', research:'研究',
+  reserve:'预订；保留', resist:'抵抗', resource:'资源', respect:'尊重', respond:'回应',
+  responsible:'负责的', restrict:'限制', result:'结果', retire:'退休', reveal:'揭示',
+  review:'复习；评论', reward:'奖励', rough:'粗糙的', routine:'常规', satisfy:'满足',
+  scarce:'稀少的', schedule:'日程', scientific:'科学的', secure:'安全的', seek:'寻找',
+  select:'挑选', sensitive:'敏感的', separate:'分开的', serious:'严肃的', settle:'定居；解决',
+  severe:'严重的', shortage:'短缺', significant:'重要的', similar:'相似的', sincere:'真诚的',
+  situation:'情况', solve:'解决', source:'来源', specific:'具体的', spread:'传播',
+  stable:'稳定的', standard:'标准', stare:'凝视', state:'状态；陈述', stimulate:'刺激',
+  strategy:'策略', strength:'力量', stress:'压力；强调', strict:'严格的', struggle:'奋斗',
+  subject:'主题；科目', submit:'提交', substitute:'代替', succeed:'成功', sufficient:'足够的',
+  suggest:'建议', supply:'供应', support:'支持', suppose:'假设', surface:'表面',
+  surround:'包围', survive:'幸存', suspect:'怀疑', sustain:'维持', switch:'转换',
+  symbol:'象征', system:'系统', talent:'天赋', target:'目标', technique:'技术',
+  temporary:'临时的', tend:'倾向于', tense:'紧张的', terrible:'可怕的', theory:'理论',
+  threaten:'威胁', tolerate:'容忍', tough:'艰难的', trace:'痕迹；追踪', tradition:'传统',
+  transfer:'转移', transform:'转变', translate:'翻译', transport:'运输', treat:'对待；治疗',
+  tremble:'颤抖', trend:'趋势', trust:'信任', typical:'典型的', unique:'独特的',
+  universal:'普遍的', urban:'城市的', urge:'敦促', valuable:'有价值的', variety:'多样性',
+  vary:'变化', vehicle:'车辆', version:'版本', victim:'受害者', violent:'暴力的',
+  virtue:'美德', vital:'至关重要的', volume:'体积；音量', volunteer:'志愿者', wander:'漫步',
+  warn:'警告', waste:'浪费', wealth:'财富', weapon:'武器', welfare:'福利',
+  wisdom:'智慧', witness:'目击者', wonder:'想知道；奇迹', worth:'值得', yield:'屈服；产生'
+};
+
+const ENTRIES = Object.entries(BANK).map(([en, zh]) => ({ en, zh }));
+const TOTAL_WORDS = ENTRIES.length;
+
+/* =========================================================
+   工具函数
+   ========================================================= */
+const $ = id => document.getElementById(id);
+
+function shuffle(arr){
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function pick(arr, n){ return shuffle(arr).slice(0, n); }
+
+/* ---------- 音效 ---------- */
+let soundOn = true, actx = null;
+function beep(freq, dur, type = 'sine', vol = .07){
+  if (!soundOn) return;
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  }catch(e){}
+}
+
+/* ---------- 存档 ---------- */
+function loadBest(){
+  try{ return Number(localStorage.getItem('cet4_best_day') || 0); }catch(e){ return 0; }
+}
+function saveBest(v){
+  try{ localStorage.setItem('cet4_best_day', v); }catch(e){}
+}
+
+/* =========================================================
+   游戏状态
+   ---------------------------------------------------------
+   pool     : 当前这一轮打乱后的全部词库（408 个）
+   poolIdx  : 本轮已经用掉多少个单词
+   cycle    : 第几轮词库（每轮把全部单词用一遍）
+   todayBase: 今天这 10 个单词（重开时保持不变）
+   today    : todayBase 的乱序版（每次重开都重新打乱）
+   ========================================================= */
+const S = {
+  day: 1,
+  best: loadBest(),
+  hearts: 3,
+  idx: 0,
+  todayBase: [],
+  today: [],
+  locked: false,
+  over: false,
+  pool: [],
+  poolIdx: 0,
+  cycle: 1
+};
+
+/* ---------- HUD ---------- */
+function updateHUD(){
+  $('dayNum').textContent = S.day;
+  $('progNum').textContent = S.idx;
+  $('bestNum').textContent = S.best;
+  $('cycleNum').textContent = S.cycle;
+  $('poolNum').textContent = S.poolIdx;
+  $('poolTotal').textContent = TOTAL_WORDS;
+
+  let html = '';
+  for (let i = 0; i < 3; i++){
+    html += `<span class="heart ${i < S.hearts ? '' : 'empty'}">${i < S.hearts ? '❤️' : '🖤'}</span>`;
+  }
+  $('hearts').innerHTML = html;
+}
+
+/* =========================================================
+   从词池里取一天（10 个不重复的单词）
+   ---------------------------------------------------------
+   · 顺序消费本轮打乱后的词池，保证每天词汇不重复
+   · 本轮用完后自动重新打乱全部词库开启下一轮
+   · 若最后剩余不足 10 个，会用下一轮的词补齐，
+     并跳过已在本组出现的单词，保证当天 10 个各不相同
+   ========================================================= */
+function takeDayWords(){
+  const result = [];
+  const used = new Set();
+
+  while (result.length < 10){
+    if (S.poolIdx >= S.pool.length){
+      S.pool = shuffle(ENTRIES);   // 本轮用完 → 全新打乱，开启下一轮
+      S.poolIdx = 0;
+      S.cycle++;
+    }
+    const w = S.pool[S.poolIdx++];
+    if (used.has(w.en)) continue;  // 补齐时避免同组重复
+    used.add(w.en);
+    result.push(w);
+  }
+  return result;
+}
+
+/* ---------- 开启某一天（取新词） ---------- */
+function startDay(d){
+  S.day = d;
+  S.hearts = 3;
+  S.idx = 0;
+  S.locked = false;
+  S.over = false;
+
+  S.todayBase = takeDayWords();     // 这 10 个词固定下来
+  S.today = shuffle(S.todayBase);   // 当天顺序随机
+
+  hideOverlay();
+  updateHUD();
+  spawnMonster();
+}
+
+/* ---------- 重开同一天（同一组词，重新打乱顺序） ---------- */
+function retryDay(){
+  S.hearts = 3;
+  S.idx = 0;
+  S.locked = false;
+  S.over = false;
+  S.today = shuffle(S.todayBase);   // 只打乱这一组，不换词
+
+  hideOverlay();
+  updateHUD();
+  spawnMonster();
+}
+
+/* ---------- 生成怪物 ---------- */
+function spawnMonster(){
+  if (S.idx >= S.today.length){ dayClear(); return; }
+
+  const target = S.today[S.idx];
+  const pool = ENTRIES.filter(w => w.zh !== target.zh);
+  const opts = shuffle([target, ...pick(pool, 3)]);
+
+  const mon = $('monster');
+  mon.style.animation = 'none';
+  void mon.offsetWidth;
+  mon.style.animation = 'spawn .5s cubic-bezier(.2,1.5,.4,1) both';
+
+  const wordEl = $('monsterWord');
+  wordEl.textContent = target.en;
+  wordEl.style.fontSize = Math.min(28, 320 / target.en.length) + 'px';
+
+  const box = $('options');
+  box.innerHTML = '';
+  opts.forEach(o => {
+    const b = document.createElement('button');
+    b.className = 'opt';
+    b.textContent = o.zh;
+    b.addEventListener('click', () => choose(b, o, target));
+    box.appendChild(b);
+  });
+}
+
+/* ---------- 选择答案 ---------- */
+function choose(btn, opt, target){
+  if (S.locked || S.over) return;
+
+  if (opt.zh === target.zh){
+    S.locked = true;
+    btn.classList.add('correct');
+    document.querySelectorAll('.opt').forEach(b => b.disabled = true);
+
+    killMonster();
+    beep(880, .09);
+    setTimeout(() => beep(1320, .13), 80);
+
+    setTimeout(() => {
+      S.idx++;
+      S.locked = false;
+      updateHUD();
+      if (S.idx >= S.today.length) dayClear();
+      else spawnMonster();
+    }, 680);
+
+  } else {
+    btn.classList.add('wrong');
+    btn.disabled = true;
+    S.hearts--;
+    updateHUD();
+
+    beep(150, .26, 'sawtooth', .1);
+    const arena = $('arena');
+    arena.classList.remove('shake');
+    void arena.offsetWidth;
+    arena.classList.add('shake');
+
+    if (S.hearts <= 0){
+      S.locked = true;
+      setTimeout(gameOver, 380);
+    }
+  }
+}
+
+/* ---------- 击杀特效 ---------- */
+function killMonster(){
+  const mon = $('monster');
+  mon.style.animation = 'die .55s ease-in forwards';
+
+  const wrap = $('monsterWrap');
+  for (let i = 0; i < 16; i++){
+    const p = document.createElement('i');
+    p.className = 'particle';
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 50 + Math.random() * 120;
+    const size = 5 + Math.random() * 7;
+    p.style.setProperty('--x', (Math.cos(ang) * dist).toFixed(0) + 'px');
+    p.style.setProperty('--y', (Math.sin(ang) * dist).toFixed(0) + 'px');
+    p.style.width = p.style.height = size + 'px';
+    p.style.background = `hsl(${250 + Math.random() * 80},95%,${65 + Math.random() * 15}%)`;
+    wrap.appendChild(p);
+    setTimeout(() => p.remove(), 850);
+  }
+}
+
+/* ---------- 通关一天 ---------- */
+function dayClear(){
+  S.locked = true;
+
+  if (S.day > S.best){ S.best = S.day; saveBest(S.best); }
+  updateHUD();
+
+  beep(660, .12); setTimeout(() => beep(880, .16), 110); setTimeout(() => beep(1100, .22), 220);
+
+  const nextDay = S.day + 1;
+  const totalDays = Math.ceil(TOTAL_WORDS / 10);
+
+  showOverlay(`
+    <div class="ov-card">
+      <div class="ov-emoji">🏆</div>
+      <h2>第 ${S.day} 天 通关！</h2>
+      <p>10 个单词全部消灭 ✨</p>
+      <p class="small">全部 ${TOTAL_WORDS} 个单词大约需要 ${totalDays} 天</p>
+      <p class="small">最高纪录：第 ${S.best} 天</p>
+      <button class="btn-primary" id="nextBtn">继续第 ${nextDay} 天 →</button>
+    </div>
+  `);
+  $('nextBtn').onclick = () => { hideOverlay(); startDay(nextDay); };
+}
+
+/* ---------- 游戏结束（重开同一天，顺序打乱） ---------- */
+function gameOver(){
+  S.over = true;
+  document.querySelectorAll('.opt').forEach(b => b.disabled = true);
+  beep(160, .35, 'sawtooth', .1);
+  setTimeout(() => beep(100, .6, 'sawtooth', .1), 200);
+
+  showOverlay(`
+    <div class="ov-card">
+      <div class="ov-emoji">💀</div>
+      <h2>你倒下了…</h2>
+      <p>坚持到了 <b>第 ${S.day} 天</b></p>
+      <p class="small">最高纪录：第 ${S.best} 天</p>
+      <p class="small">同一组 10 个单词，顺序已重新打乱，再来一次！</p>
+      <button class="btn-primary" id="retryBtn">🔄 重新挑战第 ${S.day} 天</button>
+    </div>
+  `);
+  $('retryBtn').onclick = retryDay;
+}
+
+/* ---------- 弹窗控制 ---------- */
+function showOverlay(html){
+  const ov = $('overlay');
+  ov.innerHTML = html;
+  ov.classList.add('show');
+}
+function hideOverlay(){
+  $('overlay').classList.remove('show');
+}
+
+/* ---------- 音效开关 ---------- */
+$('soundBtn').addEventListener('click', () => {
+  soundOn = !soundOn;
+  $('soundBtn').textContent = soundOn ? '🔊' : '🔇';
+  if (soundOn) beep(880, .08);
+});
+
+/* =========================================================
+   启动游戏
+   ========================================================= */
+S.pool = shuffle(ENTRIES);   // 第一轮：全部词库打乱
+S.poolIdx = 0;
+startDay(1);
+</script>
+</body>
+</html>
